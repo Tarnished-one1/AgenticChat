@@ -1,0 +1,255 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>chatpage</title>
+    <style>
+        * { box-sizing: border-box; }
+        body { margin: 0; height: 100vh; display: flex; font-family: sans-serif; }
+
+        /* Sidebar */
+        #sidebar { width: 260px; background: #f3f3f3; border-right: 1px solid #ddd;
+                   display: flex; flex-direction: column; padding: 10px; gap: 8px; }
+        #new-chat { padding: 10px; cursor: pointer; }
+        #history { overflow-y: auto; display: flex; flex-direction: column; gap: 4px; }
+
+        .history-row { display: flex; align-items: center; border-radius: 6px; }
+        .history-row:hover { background: #e4e4e4; }
+        .history-row.active { background: #d6e4ff; }
+
+        .history-item { flex: 1; min-width: 0; text-align: left; padding: 10px; border: none;
+                        background: transparent; cursor: pointer; white-space: nowrap;
+                        overflow: hidden; text-overflow: ellipsis; }
+
+        .delete-btn { border: none; background: transparent; cursor: pointer; padding: 6px 8px;
+                      opacity: 0; }
+        .history-row:hover .delete-btn,
+        .history-row:focus-within .delete-btn { opacity: 1; }
+        .delete-btn:hover { background: #ffd6d6; border-radius: 6px; }
+        /* Touch screens have no hover, so always show the button there */
+        @media (hover: none) { .delete-btn { opacity: 1; } }
+
+        /* Main area */
+        #main { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+        #messages { flex: 1; overflow-y: auto; padding: 16px; display: flex;
+                    flex-direction: column; gap: 8px; }
+        #messages div { max-width: 70%; padding: 8px 12px; border-radius: 10px;
+                        white-space: pre-wrap; }
+        #messages .user { align-self: flex-end; background: #d6e4ff; }
+        #messages .ai { align-self: flex-start; background: #eee; }
+        #messages .error { align-self: center; background: #ffd6d6; }
+
+        #chat-form { display: flex; gap: 8px; padding: 12px; border-top: 1px solid #ddd; }
+        #chat-form input { flex: 1; padding: 10px; }
+
+        /* Delete confirmation popup */
+        #delete-dialog { border: 1px solid #ccc; border-radius: 10px; padding: 20px; max-width: 360px; }
+        #delete-dialog::backdrop { background: rgba(0, 0, 0, 0.4); }
+        #delete-dialog h3 { margin-top: 0; }
+        #delete-title { font-weight: bold; word-break: break-word; }
+        .form-actions { display: flex; gap: 8px; justify-content: flex-end; margin-top: 16px; }
+        .form-actions button, .form-actions a.button { padding: 8px 14px; border-radius: 6px;
+                        border: 1px solid #ccc; background: #fff; color: #000;
+                        text-decoration: none; cursor: pointer; font-size: 14px; }
+        .form-actions .danger { background: #d93025; border-color: #d93025; color: #fff; }
+    </style>
+</head>
+<body>
+    <div id="sidebar">
+        <button id="new-chat" type="button">+ New chat</button>
+        <div id="history">
+            {% for c in chats %}
+                <div class="history-row" data-chat-id="{{ c.pk }}">
+                    <button type="button" class="history-item" data-chat-id="{{ c.pk }}">{{ c.title }}</button>
+                    <button type="button" class="delete-btn" title="Delete chat" aria-label="Delete chat">🗑</button>
+                </div>
+            {% endfor %}
+        </div>
+    </div>
+
+    <div id="main">
+        <div id="messages"></div>
+
+        <form id="chat-form" action="{% url 'chat' %}" method="post">
+            {% csrf_token %}
+            <input type="text" name="message" placeholder="enter your message here" autocomplete="off">
+            <button type="submit">send</button>
+        </form>
+    </div>
+
+    <!-- Delete confirmation popup -->
+    <dialog id="delete-dialog">
+        <h3>Delete this chat?</h3>
+        <p><span id="delete-title"></span><br>This will permanently delete the chat and all its messages.</p>
+        <form id="delete-form" method="post">
+            {% csrf_token %}
+            <div class="form-actions">
+                <button class="danger" type="submit">delete chat</button>
+                <a class="button secondary" id="delete-cancel" href="{% url 'check' %}">cancel</a>
+            </div>
+        </form>
+    </dialog>
+
+    <script>
+        const form = document.getElementById("chat-form");
+        const messages = document.getElementById("messages");
+        const historyList = document.getElementById("history");
+        const newChatBtn = document.getElementById("new-chat");
+
+        const deleteDialog = document.getElementById("delete-dialog");
+        const deleteForm = document.getElementById("delete-form");
+        const deleteTitle = document.getElementById("delete-title");
+        const deleteCancel = document.getElementById("delete-cancel");
+
+        // Django fills in 0, we swap in the real id later.
+        const messagesUrlTemplate = "{% url 'chat_messages' 0 %}";
+        const messagesUrl = (id) => messagesUrlTemplate.replace("/0/", "/" + id + "/");
+        const deleteUrlTemplate = "{% url 'delete_chat' 0 %}";
+        const deleteUrl = (id) => deleteUrlTemplate.replace("/0/", "/" + id + "/");
+
+        let chatId = null;   // null means "a brand new chat that isn't saved yet"
+        let busy = false;    // true while waiting for the AI reply
+
+        function addMessage(text, who) {
+            const div = document.createElement("div");
+            div.className = who;
+            div.textContent = text;   // textContent is safe (no HTML injection)
+            messages.appendChild(div);
+            div.scrollIntoView();
+        }
+
+        // Highlight the selected chat in the sidebar
+        function setActive(id) {
+            document.querySelectorAll(".history-row").forEach((row) => {
+                row.classList.toggle("active", row.dataset.chatId === String(id));
+            });
+        }
+
+        // Add a new chat row (title + delete button) at the top of the sidebar
+        function addHistoryItem(id, title) {
+            const row = document.createElement("div");
+            row.className = "history-row";
+            row.dataset.chatId = id;
+
+            const titleBtn = document.createElement("button");
+            titleBtn.type = "button";
+            titleBtn.className = "history-item";
+            titleBtn.dataset.chatId = id;
+            titleBtn.textContent = title;
+
+            const delBtn = document.createElement("button");
+            delBtn.type = "button";
+            delBtn.className = "delete-btn";
+            delBtn.title = "Delete chat";
+            delBtn.textContent = "🗑";
+
+            row.append(titleBtn, delBtn);
+            historyList.prepend(row);
+        }
+
+        // Load an old chat's messages from the server and show them
+        async function loadChat(id) {
+            try {
+                const response = await fetch(messagesUrl(id));
+                if (!response.ok) {
+                    addMessage("Could not load this chat (" + response.status + ").", "error");
+                    return;
+                }
+                const json = await response.json();
+                chatId = id;
+                messages.innerHTML = "";
+                json.messages.forEach((m) => {
+                    addMessage(m.content, m.role === "user" ? "user" : "ai");
+                });
+                setActive(id);
+            } catch (err) {
+                console.error(err);
+                addMessage("Could not reach the server.", "error");
+            }
+        }
+
+        // Open the delete popup for one chat
+        function openDeleteDialog(id, title) {
+            deleteForm.action = deleteUrl(id);   // the form posts to this chat's delete URL
+            deleteTitle.textContent = title;
+            deleteDialog.showModal();
+        }
+
+        // One listener handles every button in the sidebar
+        historyList.addEventListener("click", (event) => {
+            if (busy) return;
+
+            const delBtn = event.target.closest(".delete-btn");
+            if (delBtn) {
+                const row = delBtn.closest(".history-row");
+                const title = row.querySelector(".history-item").textContent;
+                openDeleteDialog(row.dataset.chatId, title);
+                return;
+            }
+
+            const btn = event.target.closest(".history-item");
+            if (btn) loadChat(Number(btn.dataset.chatId));
+        });
+
+        // Cancel link: close the popup instead of reloading the page
+        deleteCancel.addEventListener("click", (event) => {
+            event.preventDefault();
+            deleteDialog.close();
+        });
+
+        // Clicking the dark area outside the popup also closes it
+        deleteDialog.addEventListener("click", (event) => {
+            if (event.target === deleteDialog) deleteDialog.close();
+        });
+
+        // "New chat" button
+        newChatBtn.addEventListener("click", () => {
+            if (busy) return;
+            chatId = null;
+            messages.innerHTML = "";
+            setActive(null);
+        });
+
+        // Sending a message
+        form.addEventListener("submit", async (event) => {
+            event.preventDefault();
+            if (busy) return;
+
+            const data = new FormData(form);
+            const userText = data.get("message").trim();
+            if (!userText) return;
+            if (chatId) data.append("chat_id", chatId);
+
+            addMessage(userText, "user");
+            form.reset();
+            busy = true;
+
+            try {
+                const response = await fetch(form.action, { method: "POST", body: data });
+
+                if (!response.ok) {
+                    console.error("Server error:", response.status);
+                    addMessage("Server error (" + response.status + "). Check the Django terminal.", "error");
+                    return;
+                }
+
+                const json = await response.json();
+
+                // If this was a new chat, add it to the sidebar now that it exists
+                if (!chatId) {
+                    addHistoryItem(json.chat_id, json.title);
+                }
+                chatId = json.chat_id;
+                setActive(chatId);
+                addMessage(json.interaction, "ai");
+            } catch (err) {
+                console.error(err);
+                addMessage("Could not reach the server.", "error");
+            } finally {
+                busy = false;
+            }
+        });
+    </script>
+</body>
+</html>

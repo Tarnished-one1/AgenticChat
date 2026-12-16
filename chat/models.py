@@ -1,0 +1,27 @@
+from django.db import models
+
+class Chat(models.Model):
+    user = models.TextField(null=True, blank=True)
+    title = models.TextField(max_length=100)
+    last_interaction_id = models.CharField(max_length=100)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-updated_at"]
+        indexes = [models.Index(fields=["user", "-updated_at"])]
+
+    def _str__ (self):
+        return self.title or f"Chat {self.pk}"
+
+class Messages(models.Model):
+    chat = models.ForeignKey(Chat, on_delete=models.CASCADE, related_name="message")
+    role = models.CharField(max_length=10, choices=[("user", "User"), ("assistant", "Assistant")])
+    content = models.TextField()
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at", "-id"]
+
+
+    

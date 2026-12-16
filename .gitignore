@@ -1,0 +1,47 @@
+# --- Python ---
+__pycache__/
+*.py[cod]
+*$py.class
+
+# --- Virtual Environment ---
+venv/
+.venv/
+env/
+.env/
+
+# --- Django ---
+# Local database
+db.sqlite3
+db.sqlite3-journal
+
+# Collected static files and user media
+staticfiles/
+media/
+
+# Logs
+*.log
+logs/
+
+# --- Sensitive Information ---
+# Local settings with SECRET_KEY, DB passwords, etc.
+local_settings.py
+settings_local.py
+.env
+
+# --- IDE / Editor ---
+.idea/
+.vscode/
+*.swp
+*.swo
+
+# --- OS Generated ---
+.DS_Store
+Thumbs.db
+
+# --- Testing / Coverage ---
+.coverage
+htmlcov/
+.pytest_cache/
+
+# --- Frontend (if applicable) ---
+node_modules/
