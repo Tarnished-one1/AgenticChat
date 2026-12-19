@@ -18,6 +18,7 @@ class Messages(models.Model):
     chat = models.ForeignKey(Chat, on_delete=models.CASCADE, related_name="message")
     role = models.CharField(max_length=10, choices=[("user", "User"), ("assistant", "Assistant")])
     content = models.TextField()
+    interaction_id = models.CharField(max_length=100, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:

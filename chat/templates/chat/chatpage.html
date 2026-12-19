@@ -53,6 +53,9 @@
                         border: 1px solid #ccc; background: #fff; color: #000;
                         text-decoration: none; cursor: pointer; font-size: 14px; }
         .form-actions .danger { background: #d93025; border-color: #d93025; color: #fff; }
+        .regen-btn { display: block; margin-top: 6px; padding: 2px 8px; font-size: 12px;
+             border: 1px solid #ccc; border-radius: 6px; background: #fff; cursor: pointer; }
+        .regen-btn:disabled { opacity: 0.5; cursor: default; }
     </style>
 </head>
 <body>
@@ -107,14 +110,31 @@
         const messagesUrl = (id) => messagesUrlTemplate.replace("/0/", "/" + id + "/");
         const deleteUrlTemplate = "{% url 'delete_chat' 0 %}";
         const deleteUrl = (id) => deleteUrlTemplate.replace("/0/", "/" + id + "/");
+        const regenUrlTemplate = "{% url 'regenerate_msg' 0 %}";
+        const regenUrl = (id) => regenUrlTemplate.replace("/0/", "/" + id + "/");
+        const csrfToken = () => form.querySelector("[name=csrfmiddlewaretoken]").value;
 
         let chatId = null;   // null means "a brand new chat that isn't saved yet"
         let busy = false;    // true while waiting for the AI reply
 
-        function addMessage(text, who) {
+        function addMessage(text, who, id) {
             const div = document.createElement("div");
             div.className = who;
-            div.textContent = text;   // textContent is safe (no HTML injection)
+            if (id) div.dataset.messageId = id;
+
+            const span = document.createElement("span");
+            span.textContent = text;          // textContent is safe (no HTML injection)
+            div.appendChild(span);
+
+            // Only saved assistant messages (they have an id) get a regenerate button
+            if (who === "ai" && id) {
+                const btn = document.createElement("button");
+                btn.type = "button";
+                btn.className = "regen-btn";
+                btn.textContent = "↻ Regenerate";
+                div.appendChild(btn);
+            }
+
             messages.appendChild(div);
             div.scrollIntoView();
         }
@@ -160,7 +180,7 @@
                 chatId = id;
                 messages.innerHTML = "";
                 json.messages.forEach((m) => {
-                    addMessage(m.content, m.role === "user" ? "user" : "ai");
+                    addMessage(m.content, m.role === "user" ? "user" : "ai", m.id);
                 });
                 setActive(id);
             } catch (err) {
@@ -211,6 +231,40 @@
             setActive(null);
         });
 
+        messages.addEventListener("click", async (event) => {
+            const btn = event.target.closest(".regen-btn");
+            if (!btn || busy || !chatId) return;
+
+            const msgId = btn.closest("div").dataset.messageId;
+            busy = true;
+            btn.disabled = true;
+            btn.textContent = "Regenerating...";
+
+            try {
+                const response = await fetch(regenUrl(msgId), {
+                    method: "POST",
+                    headers: { "X-CSRFToken": csrfToken() },
+                });
+
+                if (!response.ok) {
+                    console.error("Server error:", response.status);
+                    btn.disabled = false;
+                    btn.textContent = "↻ Regenerate";
+                    addMessage("Regenerate failed (" + response.status + "). Check the Django terminal.", "error");
+                    return;
+                }
+
+                await loadChat(chatId);   // rebuild the screen from the database
+            } catch (err) {
+                console.error(err);
+                btn.disabled = false;
+                btn.textContent = "↻ Regenerate";
+                addMessage("Could not reach the server.", "error");
+            } finally {
+                busy = false;
+            }
+        });
+
         // Sending a message
         form.addEventListener("submit", async (event) => {
             event.preventDefault();
@@ -241,8 +295,7 @@
                     addHistoryItem(json.chat_id, json.title);
                 }
                 chatId = json.chat_id;
-                setActive(chatId);
-                addMessage(json.interaction, "ai");
+                await loadChat(chatId);   // reload so the new messages have their ids (and regenerate buttons)
             } catch (err) {
                 console.error(err);
                 addMessage("Could not reach the server.", "error");
