@@ -25,4 +25,10 @@ class Messages(models.Model):
         ordering = ["-created_at", "-id"]
 
 
-    
+class Attachmnet(models.Model):
+    message = models.ForeignKey(Messages, on_delete=models.CASCADE, related_name="attachments")
+    file = models.FileField(upload_to="media/")
+    original_name = models.CharField(max_length=255)
+    mime_type = models.CharField(max_length=128)
+    size = models.PositiveBigIntegerField()
+    gemini_file_ref = models.CharField(max_length=512, blank=True, default="")
