@@ -115,6 +115,7 @@ def chat(request):
 
     return JsonResponse({"interaction": reply_text, "chat_id": chat.pk, "title": chat.title})
 
+@require_POST
 def delete_chat(request, chat_id):
     chat = get_object_or_404(Chat, pk=chat_id, user=GUEST_USER)
     # chat = get_object_or_404(Chat, pk=chat_id, user=request.user)
@@ -122,7 +123,7 @@ def delete_chat(request, chat_id):
         chat.delete()
         return redirect("check")
     else:
-        return render(request, "chat/chat_page.html", {"chat": chat})
+        return render(request, "chat/chatpage.html", {"chat": chat})
 
 def build_input(client, text, file_pairs):
     uploaded_files = []
@@ -135,6 +136,58 @@ def build_input(client, text, file_pairs):
     for uploaded in uploaded_files:
         interaction_input.append({"type": "document", "uri": uploaded.uri, "mime_type": uploaded.mime_type})
     return interaction_input, uploaded_files
+
+@require_POST
+def edit_message(request, message_id):
+    new_text = request.POST.get("message", "").strip()
+    if not new_text:
+        return JsonResponse({"error": "message cannot be empty"}, status=400)
+
+    user_msg = get_object_or_404(Messages, pk=message_id, role="user", chat__user=GUEST_USER)
+    chat = user_msg.chat
+
+    previous = Messages.objects.filter(chat=chat, role="assistant", id__lt=user_msg.id).order_by("-id").first()
+    context_id = (previous.interaction_id if previous else None) or None
+
+    client = genai.Client(api_key=os.getenv("API_KEY"))
+    try:
+        file_pairs = [(a.file.path, a.mime_type) for a in user_msg.attachments.all()]
+        interaction_input, _ = build_input(client, new_text, file_pairs)
+
+        interaction = client.interactions.create(
+            model="gemini-3.5-flash-lite",
+            input=interaction_input,
+            previous_interaction_id=context_id,
+        )
+        reply_text = interaction.output_text
+    except Exception:
+        traceback.print_exc()
+        return JsonResponse({"error": "model failed"}, status=502)
+
+    with transaction.atomic():
+        chat = Chat.objects.select_for_update().get(pk=chat.pk)
+
+        if not Messages.objects.filter(pk=user_msg.pk, chat=chat).exists():
+            return JsonResponse({"error": "message no longer exists"}, status=409)
+
+        for a in Attachmnet.objects.filter(message__chat=chat, message__id__gt=user_msg.id): 
+            a.file.delete(save=False)
+        Messages.objects.filter(chat=chat, id__gt=user_msg.id).delete()
+
+        user_msg.content = new_text
+        user_msg.save(update_fields=["content"])
+
+        new_msg = Messages.objects.create(
+            chat=chat,
+            role="assistant",
+            content=reply_text,
+            interaction_id=interaction.id,
+        )
+        chat.last_interaction_id = interaction.id
+        chat.save(update_fields=["last_interaction_id", "updated_at"])
+
+    return JsonResponse({"user_message_id": user_msg.id, "message_id": new_msg.id, "interaction": reply_text, "interaction_id": interaction.id,})
+    
 
 @require_POST
 def regenerate(request, message_id):

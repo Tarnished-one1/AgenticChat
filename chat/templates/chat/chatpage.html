@@ -64,6 +64,14 @@
         .chip { background: #eee; border-radius: 12px; padding: 4px 10px; font-size: 13px; }
         .chip button { border: none; background: transparent; cursor: pointer; }
         #attach-btn { cursor: pointer; padding: 0 12px; }
+        .regen-btn, .edit-btn { display: block; margin-top: 6px; padding: 2px 8px; font-size: 12px;
+            border: 1px solid #ccc; border-radius: 6px; background: #fff; cursor: pointer; }
+        .regen-btn:disabled, .edit-btn:disabled { opacity: 0.5; cursor: default; }
+        #edit-dialog { border: 1px solid #ccc; border-radius: 10px; padding: 20px; width: min(480px, 90vw); }
+        #edit-dialog::backdrop { background: rgba(0, 0, 0, 0.4); }
+        #edit-dialog h3 { margin-top: 0; }
+        #edit-text { width: 100%; padding: 8px; font-family: inherit; font-size: 14px; resize: vertical; }
+        #edit-error { color: #d93025; margin: 8px 0 0; font-size: 13px; }
     </style>
 </head>
 <body>
@@ -107,6 +115,18 @@
         </form>
     </dialog>
 
+    <dialog id="edit-dialog">
+        <h3>Edit message</h3>
+        <form id="edit-form">
+            <textarea id="edit-text" rows="5"></textarea>
+            <p id="edit-error" hidden></p>
+            <div class="form-actions">
+                <button type="button" id="edit-cancel">cancel</button>
+                <button type="submit" id="edit-save">save &amp; resend</button>
+            </div>
+        </form>
+    </dialog>
+
     <script>
         const form = document.getElementById("chat-form");
         const messages = document.getElementById("messages");
@@ -124,6 +144,14 @@
         const deleteTitle = document.getElementById("delete-title");
         const deleteCancel = document.getElementById("delete-cancel");
 
+        const editDialog = document.getElementById("edit-dialog");
+        const editForm = document.getElementById("edit-form");
+        const editText = document.getElementById("edit-text");
+        const editError = document.getElementById("edit-error");
+        const editCancel = document.getElementById("edit-cancel");
+        const editSave = document.getElementById("edit-save");
+        let editingId = null;
+
         // Django fills in 0, we swap in the real id later.
         const messagesUrlTemplate = "{% url 'chat_messages' 0 %}";
         const messagesUrl = (id) => messagesUrlTemplate.replace("/0/", "/" + id + "/");
@@ -131,6 +159,8 @@
         const deleteUrl = (id) => deleteUrlTemplate.replace("/0/", "/" + id + "/");
         const regenUrlTemplate = "{% url 'regenerate_msg' 0 %}";
         const regenUrl = (id) => regenUrlTemplate.replace("/0/", "/" + id + "/");
+        const editUrlTemplate = "{% url 'edit_msg' 0 %}";
+        const editUrl = (id) => editUrlTemplate.replace("/0/", "/" + id + "/");
         const csrfToken = () => form.querySelector("[name=csrfmiddlewaretoken]").value;
 
         let chatId = null;   // null means "a brand new chat that isn't saved yet"
@@ -171,6 +201,14 @@
                 btn.className = "regen-btn";
                 btn.textContent = "↻ Regenerate";
                 div.appendChild(btn);
+            }
+
+            if (who === "user" && id) {
+                const editBtn = document.createElement("button");
+                editBtn.type = "button";
+                editBtn.className = "edit-btn";
+                editBtn.textContent = "✎ Edit";
+                div.appendChild(editBtn);
             }
 
             messages.appendChild(div);
@@ -293,6 +331,71 @@
                 addMessage("Could not reach the server.", "error");
             } finally {
                 busy = false;
+            }
+        });
+
+        messages.addEventListener("click", (event) => {
+            const btn = event.target.closest(".edit-btn");
+            if (!btn || busy || !chatId) return;
+
+            const bubble = btn.closest("div");
+            editingId = bubble.dataset.messageId;
+            editText.value = bubble.querySelector("span").textContent;
+            editError.hidden = true;
+            editDialog.showModal();
+            editText.focus();
+        });
+
+        editCancel.addEventListener("click", () => editDialog.close());
+
+        // Submitting the dialog does the actual request
+        editForm.addEventListener("submit", async (event) => {
+            event.preventDefault();
+            if (busy) return;
+
+            const newText = editText.value.trim();
+            if (!newText) {
+                editError.textContent = "Message cannot be empty.";
+                editError.hidden = false;
+                return;
+            }
+
+            busy = true;
+            editSave.disabled = true;
+            editSave.textContent = "Saving...";
+            editError.hidden = true;
+
+            const data = new FormData();
+            data.append("message", newText);
+
+            try {
+                const response = await fetch(editUrl(editingId), {
+                    method: "POST",
+                    headers: { "X-CSRFToken": csrfToken() },
+                    body: data,
+                });
+
+                if (!response.ok) {
+                    let msg = "Edit failed (" + response.status + ").";
+                    try {
+                        const err = await response.json();
+                        if (err.error) msg = err.error;
+                    } catch (e) {}
+                    editError.textContent = msg;   // dialog stays open so the text isn't lost
+                    editError.hidden = false;
+                    return;
+                }
+
+                editDialog.close();
+                await loadChat(chatId);
+            } catch (err) {
+                console.error(err);
+                editError.textContent = "Could not reach the server.";
+                editError.hidden = false;
+            } finally {
+                busy = false;
+                editSave.disabled = false;
+                editSave.textContent = "save & resend";
             }
         });
 
