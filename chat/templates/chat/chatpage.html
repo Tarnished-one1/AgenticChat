@@ -72,10 +72,24 @@
         #edit-dialog h3 { margin-top: 0; }
         #edit-text { width: 100%; padding: 8px; font-family: inherit; font-size: 14px; resize: vertical; }
         #edit-error { color: #d93025; margin: 8px 0 0; font-size: 13px; }
+        #account { display: flex; align-items: center; justify-content: space-between; gap: 8px;
+           padding: 4px 2px 8px; border-bottom: 1px solid #ddd; }
+        #account-name { font-weight: bold; min-width: 0; overflow: hidden;
+                        text-overflow: ellipsis; white-space: nowrap; }
+        #account form { margin: 0; }
+        #account button { padding: 4px 10px; font-size: 12px; border: 1px solid #ccc;
+                        border-radius: 6px; background: #fff; cursor: pointer; }
     </style>
 </head>
 <body>
     <div id="sidebar">
+        <div id="account">
+            <span id="account-name" title="{{ user.username }}">{{ user.username }}</span>
+            <form method="post" action="{% url 'logout' %}">
+                {% csrf_token %}
+                <button type="submit">Log out</button>
+            </form>
+        </div>
         <button id="new-chat" type="button">+ New chat</button>
         <div id="history">
             {% for c in chats %}
@@ -128,6 +142,7 @@
     </dialog>
 
     <script>
+        const loginUrl = "{% url 'login' %}";
         const form = document.getElementById("chat-form");
         const messages = document.getElementById("messages");
         const historyList = document.getElementById("history");
@@ -165,6 +180,15 @@
 
         let chatId = null;   // null means "a brand new chat that isn't saved yet"
         let busy = false;    // true while waiting for the AI reply
+
+        async function apiFetch(url, options) {
+            const response = await fetch(url, options);
+            if (response.status === 401){
+                window.location.href = loginUrl;
+                return new Promise(() => {});
+            } 
+            return response;
+        }
 
        function addMessage(text, who, id, attachments) {
             const div = document.createElement("div");
@@ -215,6 +239,12 @@
             div.scrollIntoView();
         }
 
+        function setActive(id) {
+            document.querySelectorAll(".history-row").forEach((row) => {
+                row.classList.toggle("active", id !== null && Number(row.dataset.chatId) === Number(id));
+            });
+        }
+
         // Add a new chat row (title + delete button) at the top of the sidebar
         function addHistoryItem(id, title) {
             const row = document.createElement("div");
@@ -240,7 +270,7 @@
         // Load an old chat's messages from the server and show them
         async function loadChat(id) {
             try {
-                const response = await fetch(messagesUrl(id));
+                const response = await apiFetch(messagesUrl(id));
                 if (!response.ok) {
                     addMessage("Could not load this chat (" + response.status + ").", "error");
                     return;
@@ -310,7 +340,7 @@
             btn.textContent = "Regenerating...";
 
             try {
-                const response = await fetch(regenUrl(msgId), {
+                const response = await apiFetch(regenUrl(msgId), {
                     method: "POST",
                     headers: { "X-CSRFToken": csrfToken() },
                 });
@@ -369,7 +399,7 @@
             data.append("message", newText);
 
             try {
-                const response = await fetch(editUrl(editingId), {
+                const response = await apiFetch(editUrl(editingId), {
                     method: "POST",
                     headers: { "X-CSRFToken": csrfToken() },
                     body: data,
@@ -416,7 +446,7 @@
             busy = true;
 
             try {
-                const response = await fetch(form.action, { method: "POST", body: data });
+                const response = await apiFetch(form.action, { method: "POST", body: data });
 
                 if (!response.ok) {
                     let msg = "Server error (" + response.status + "). Check the Django terminal.";
