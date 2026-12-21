@@ -1,0 +1,16 @@
+{% extends 'registration/auth_base.html' %}
+
+{% block title %}Create account{% endblock %}
+
+{% block content %}
+<h1>Create your account</h1>
+<p class="subtitle">Create an account to start your agentic journey.</p>
+
+<form method="post">
+    {% csrf_token %}
+    {{ form.as_p }}
+    <button type="submit">Create account</button>
+</form>
+
+<p class="auth-note">Already have an account? <a href="{% url 'login' %}">Sign in</a></p>
+{% endblock %}

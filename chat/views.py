@@ -7,6 +7,10 @@ from django.db import transaction
 import os
 import io
 import traceback
+from django.contrib.auth.decorators import login_required
+from django.contrib.auth.forms import UserCreationForm
+from django.contrib.auth import login
+from functools import wraps
 
 ALLOWED_MIME_TYPES = {
     "text/plain",
@@ -17,9 +21,28 @@ MODEL_NAME = "gemini-3.5-flash-lite"
 MAX_FILES = 5
 MAX_FILE_SIZE = 20 * 1024 * 1024
 
+def api_login_required(view):
+    @wraps(view)
+    def wrapper(request, *args, **kwargs):
+        if not request.user.is_authenticated:
+            return JsonResponse({"error": "login required"}, status=401)
+        return view(request, *args, **kwargs)
+    return wrapper
+
+def signup(request):
+    if request.method == 'POST':
+        form = UserCreationForm(request.POST)
+        if form.is_valid():
+            user = form.save()
+            login(request, user, backend='django.contrib.auth.backends.ModelBackend')
+            return redirect('check')
+    else:
+        form = UserCreationForm()
+    return render(request, "registration/register.html", {"form": form})
+
+@login_required
 def current_user(request):
-    GUEST_USER = "guest"
-    return GUEST_USER
+    return request.user
 
 def get_client():
     secret_key = os.getenv("API_KEY")
@@ -87,6 +110,7 @@ def save_rerun(user_msg, new_text, reply_text, interaction_id):
 
         return new_msg
 
+@login_required
 def check(request):
     chats = Chat.objects.filter(user=current_user(request))
     return render(request, "chat/chatpage.html", {"chats": chats})
@@ -97,6 +121,7 @@ def get_context_id(chat, user_msg):
         return previous.interaction_id
     return None
 
+@api_login_required
 @require_GET
 def chat_messages(request, chat_id):
     chat = get_object_or_404(Chat, pk=chat_id, user=current_user(request))
@@ -107,6 +132,7 @@ def chat_messages(request, chat_id):
         } for m in msgs]
     return JsonResponse({"messages": data})
 
+@api_login_required
 @require_POST
 def chat(request):
     user = current_user(request)
@@ -186,6 +212,7 @@ def chat(request):
 
     return JsonResponse({"interaction": reply_text, "chat_id": chat.pk, "title": chat.title})
 
+@login_required
 @require_POST
 def delete_chat(request, chat_id):
     chat = get_object_or_404(Chat, pk=chat_id, user=current_user(request))
@@ -195,6 +222,7 @@ def delete_chat(request, chat_id):
     else:
         return render(request, "chat/chatpage.html", {"chat": chat})
 
+@api_login_required
 @require_POST
 def edit_message(request, message_id):
     new_text = request.POST.get("message", "").strip()
@@ -219,7 +247,7 @@ def edit_message(request, message_id):
 
     return JsonResponse({"user_message_id": user_msg.id, "message_id": new_msg.id, "interaction": reply_text, "interaction_id": interaction.id,})
     
-
+@api_login_required
 @require_POST
 def regenerate(request, message_id):
     m = get_object_or_404(Messages, pk=message_id, role="assistant", chat__user=current_user(request))
