@@ -12,10 +12,19 @@ from django.contrib.auth.forms import UserCreationForm
 from django.contrib.auth import login
 from functools import wraps
 
-ALLOWED_MIME_TYPES = {
-    "text/plain",
-    "applicaton/pdf"
+ALLOWED_TYPES = {
+    ".pdf":  "application/pdf",
+    ".txt":  "text/plain",
+    ".md":   "text/markdown",
+    ".csv":  "text/csv",
+    ".xml":  "text/xml",
+    ".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    ".xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    ".pptx": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
 }
+
+def mime_for(f):
+    return ALLOWED_TYPES.get(os.path.splitext(f.name)[1].lower())
 
 MODEL_NAME = "gemini-3.5-flash-lite"
 MAX_FILES = 5
@@ -147,8 +156,8 @@ def chat(request):
         if f.size > MAX_FILE_SIZE:
             return JsonResponse({"error": f"{f.name} exeeds the {MAX_FILE_SIZE // (1024 * 1024)} file size limite"}, status=400)
 
-        if f.content_type not in ALLOWED_MIME_TYPES:
-            return JsonResponse({"error": f"{f.name}: unsupported file type {f.content_type}"}, status=400)
+        if mime_for(f) is None:
+            return JsonResponse({"error": f"{f.name}: unsupported file type {mime_for(f)}"}, status=400)
 
     if not user_message and not files:
         return JsonResponse({"error": f"send text or at least one flle"}, status=400)
