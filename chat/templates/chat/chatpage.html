@@ -79,6 +79,9 @@
         #account form { margin: 0; }
         #account button { padding: 4px 10px; font-size: 12px; border: 1px solid #ccc;
                         border-radius: 6px; background: #fff; cursor: pointer; }
+        #options { padding: 4px 12px 0; font-size: 13px; }
+        #options label { cursor: pointer; }
+        #options .hint { color: #888; margin-left: 6px; }
     </style>
 </head>
 <body>
@@ -105,6 +108,13 @@
         <div id="messages"></div>
 
         <div id="chips"></div>
+        <div id="options">
+            <label>
+                <input type="checkbox" id="search-checkbox" {% if not search_available %}disabled{% endif %}>
+                Search the web
+            </label>
+            {% if not search_available %}<span class="hint">(search is turned off)</span>{% endif %}
+        </div>
         <input type="file" id="file-input" multiple hidden
             accept=".pdf,.txt,.md,.csv,.xml,.docx,.xlsx,.pptx">
 
@@ -177,6 +187,11 @@
         const editUrlTemplate = "{% url 'edit_msg' 0 %}";
         const editUrl = (id) => editUrlTemplate.replace("/0/", "/" + id + "/");
         const csrfToken = () => form.querySelector("[name=csrfmiddlewaretoken]").value;
+        const searchBox = document.getElementById("search-checkbox");
+        function withSearch(data) {
+            if (searchBox.checked) data.append("search", "on");
+            return data;
+}
 
         let chatId = null;   // null means "a brand new chat that isn't saved yet"
         let busy = false;    // true while waiting for the AI reply
