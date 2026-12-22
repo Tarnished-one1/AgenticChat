@@ -12,10 +12,12 @@ https://docs.djangoproject.com/en/6.1/ref/settings/
 
 from dotenv import load_dotenv
 from pathlib import Path
+import os
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
 load_dotenv(BASE_DIR / '.env')
+SEARCH_ENABLED = os.getenv("SEARCH_ENABLED", "false").lower() == "true"
 
 # Quick-start development settings - unsuitable for production
 # See https://docs.djangoproject.com/en/6.1/howto/deployment/checklist/

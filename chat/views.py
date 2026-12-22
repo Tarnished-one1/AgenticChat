@@ -11,6 +11,7 @@ from django.contrib.auth.decorators import login_required
 from django.contrib.auth.forms import UserCreationForm
 from django.contrib.auth import login
 from functools import wraps
+from django.conf import settings
 
 ALLOWED_TYPES = {
     ".pdf":  "application/pdf",
@@ -26,9 +27,16 @@ ALLOWED_TYPES = {
 def mime_for(f):
     return ALLOWED_TYPES.get(os.path.splitext(f.name)[1].lower())
 
-MODEL_NAME = "gemini-3.5-flash-lite"
+MODEL_NAME = "gemma-4-31b-it"
 MAX_FILES = 5
 MAX_FILE_SIZE = 20 * 1024 * 1024
+TOOLS=[{'type': 'google_search'}]
+
+def search_requested(request):
+    return settings.SEARCH_ENABLED and request.POST.get("search") == "on"
+
+def tool_args(use_search):
+    return {"tools": TOOLS} if use_search else{}
 
 def api_login_required(view):
     @wraps(view)
@@ -73,7 +81,7 @@ def build_input(client, text, file_pairs):
         interaction_input.append({"type": "document", "uri": uploaded.uri, "mime_type": uploaded.mime_type})
     return interaction_input, uploaded_files
 
-def call_model(user_msg, text, context_id):
+def call_model(user_msg, text, context_id, use_search=False):
     client = get_client()
     file_pairs = [(a.file.path, a.mime_type) for a in user_msg.attachments.all()]
 
@@ -84,6 +92,7 @@ def call_model(user_msg, text, context_id):
             model=MODEL_NAME,
             input=interaction_input,
             previous_interaction_id=context_id,
+            **tool_args(use_search),
         )
 
         return interaction
@@ -122,7 +131,7 @@ def save_rerun(user_msg, new_text, reply_text, interaction_id):
 @login_required
 def check(request):
     chats = Chat.objects.filter(user=current_user(request))
-    return render(request, "chat/chatpage.html", {"chats": chats})
+    return render(request, "chat/chatpage.html", {"chats": chats, "search_available":settings.SEARCH_ENABLED})
 
 def get_context_id(chat, user_msg):
     previous = Messages.objects.filter(chat=chat, role="assistant", id__lt=user_msg.id).order_by("-id").first()
@@ -144,6 +153,7 @@ def chat_messages(request, chat_id):
 @api_login_required
 @require_POST
 def chat(request):
+    use_search = search_requested(request)
     user = current_user(request)
     client = get_client()
     user_message = request.POST.get("message", "").strip()
@@ -176,7 +186,7 @@ def chat(request):
             data = io.BytesIO(f.read())
             uploaded = client.files.upload(
                 file = data,
-                config = {"mime_type": f.content_type},
+                config = {"mime_type": mime_for(f)},
             )
             uploaded_files.append(uploaded)
             f.seek(0)
@@ -194,11 +204,13 @@ def chat(request):
         interaction = client.interactions.create(
             model = MODEL_NAME,
             input = interaction_input,
-            previous_interaction_id=chat.last_interaction_id or None
+            previous_interaction_id=chat.last_interaction_id or None,
+            **tool_args(use_search),
         )
 
         reply_text = interaction.output_text
     except Exception:
+        traceback.print_exc()
         return JsonResponse({"error": "Model call failed"}, status=502)
 
     with transaction.atomic():
@@ -212,7 +224,7 @@ def chat(request):
                 message=user_msg,
                 file=f,
                 original_name=f.name,
-                mime_type=f.content_type,
+                mime_type=mime_for(f),
                 size=f.size,
                 gemini_file_ref=uploaded.name
             )
@@ -244,7 +256,7 @@ def edit_message(request, message_id):
     context_id = get_context_id(chat, user_msg)
 
     try:
-        interaction = call_model(user_msg, new_text, context_id)
+        interaction = call_model(user_msg, new_text, context_id, use_search=False)
     except ModelError:
         return JsonResponse({"error": "Model failed"}, status=502)
     reply_text = interaction.output_text
@@ -269,7 +281,7 @@ def regenerate(request, message_id):
     context_id = get_context_id(chat, user_msg)
 
     try:
-        interaction = call_model(user_msg, user_msg.content, context_id)
+        interaction = call_model(user_msg, user_msg.content, context_id, use_search=False)
     except ModelError:
         return JsonResponse({"error": "Model failed"}, status=502)
     reply_text = interaction.output_text
