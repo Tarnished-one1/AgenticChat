@@ -1,5 +1,7 @@
-from django.db import models
+from django.db import models, transaction
 from django.conf import settings
+from django.dispatch import receiver
+from django.db.models.signals import post_delete
 
 class Chat(models.Model):
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="chats")
@@ -12,7 +14,7 @@ class Chat(models.Model):
         ordering = ["-updated_at"]
         indexes = [models.Index(fields=["user", "-updated_at"])]
 
-    def _str__ (self):
+    def __str__ (self):
         return self.title or f"Chat {self.pk}"
 
 class Messages(models.Model):
@@ -26,10 +28,15 @@ class Messages(models.Model):
         ordering = ["-created_at", "-id"]
 
 
-class Attachmnet(models.Model):
+class Attachment(models.Model):
     message = models.ForeignKey(Messages, on_delete=models.CASCADE, related_name="attachments")
     file = models.FileField(upload_to="media/")
     original_name = models.CharField(max_length=255)
     mime_type = models.CharField(max_length=128)
     size = models.PositiveBigIntegerField()
     gemini_file_ref = models.CharField(max_length=512, blank=True, default="")
+
+
+@receiver(post_delete, sender=Attachment)
+def remove_attachment_file(sender, instance, **kwargs):
+    transaction.on_commit(lambda: instance.file.delete(save=False))
