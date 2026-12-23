@@ -1,526 +1,133 @@
-<!DOCTYPE html>
+{% load static %}
+<!doctype html>
 <html lang="en">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>chatpage</title>
-    <style>
-        * { box-sizing: border-box; }
-        body { margin: 0; height: 100vh; display: flex; font-family: sans-serif; }
-
-        /* Sidebar */
-        #sidebar { width: 260px; background: #f3f3f3; border-right: 1px solid #ddd;
-                   display: flex; flex-direction: column; padding: 10px; gap: 8px; }
-        #new-chat { padding: 10px; cursor: pointer; }
-        #history { overflow-y: auto; display: flex; flex-direction: column; gap: 4px; }
-
-        .history-row { display: flex; align-items: center; border-radius: 6px; }
-        .history-row:hover { background: #e4e4e4; }
-        .history-row.active { background: #d6e4ff; }
-
-        .history-item { flex: 1; min-width: 0; text-align: left; padding: 10px; border: none;
-                        background: transparent; cursor: pointer; white-space: nowrap;
-                        overflow: hidden; text-overflow: ellipsis; }
-
-        .delete-btn { border: none; background: transparent; cursor: pointer; padding: 6px 8px;
-                      opacity: 0; }
-        .history-row:hover .delete-btn,
-        .history-row:focus-within .delete-btn { opacity: 1; }
-        .delete-btn:hover { background: #ffd6d6; border-radius: 6px; }
-        /* Touch screens have no hover, so always show the button there */
-        @media (hover: none) { .delete-btn { opacity: 1; } }
-
-        /* Main area */
-        #main { flex: 1; display: flex; flex-direction: column; min-width: 0; }
-        #messages { flex: 1; overflow-y: auto; padding: 16px; display: flex;
-                    flex-direction: column; gap: 8px; }
-        #messages div { max-width: 70%; padding: 8px 12px; border-radius: 10px;
-                        white-space: pre-wrap; }
-        #messages .user { align-self: flex-end; background: #d6e4ff; }
-        #messages .ai { align-self: flex-start; background: #eee; }
-        #messages .error { align-self: center; background: #ffd6d6; }
-
-        #chat-form { display: flex; gap: 8px; padding: 12px; border-top: 1px solid #ddd; }
-        #chat-form input { flex: 1; padding: 10px; }
-
-        /* Delete confirmation popup */
-        #delete-dialog { border: 1px solid #ccc; border-radius: 10px; padding: 20px; max-width: 360px; }
-        #delete-dialog::backdrop { background: rgba(0, 0, 0, 0.4); }
-        #delete-dialog h3 { margin-top: 0; }
-        #delete-title { font-weight: bold; word-break: break-word; }
-        .form-actions { display: flex; gap: 8px; justify-content: flex-end; margin-top: 16px; }
-        .form-actions button, .form-actions a.button { padding: 8px 14px; border-radius: 6px;
-                        border: 1px solid #ccc; background: #fff; color: #000;
-                        text-decoration: none; cursor: pointer; font-size: 14px; }
-        .form-actions .danger { background: #d93025; border-color: #d93025; color: #fff; }
-        .regen-btn { display: block; margin-top: 6px; padding: 2px 8px; font-size: 12px;
-             border: 1px solid #ccc; border-radius: 6px; background: #fff; cursor: pointer; }
-        .regen-btn:disabled { opacity: 0.5; cursor: default; }
-        .attachments { display: block; margin-top: 6px; }
-        .attachments a { display: block; }
-        .attachments img { display: block; max-width: 100%; border-radius: 6px; margin-top: 4px; }
-
-        #chips { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 12px; }
-        .chip { background: #eee; border-radius: 12px; padding: 4px 10px; font-size: 13px; }
-        .chip button { border: none; background: transparent; cursor: pointer; }
-        #attach-btn { cursor: pointer; padding: 0 12px; }
-        .regen-btn, .edit-btn { display: block; margin-top: 6px; padding: 2px 8px; font-size: 12px;
-            border: 1px solid #ccc; border-radius: 6px; background: #fff; cursor: pointer; }
-        .regen-btn:disabled, .edit-btn:disabled { opacity: 0.5; cursor: default; }
-        #edit-dialog { border: 1px solid #ccc; border-radius: 10px; padding: 20px; width: min(480px, 90vw); }
-        #edit-dialog::backdrop { background: rgba(0, 0, 0, 0.4); }
-        #edit-dialog h3 { margin-top: 0; }
-        #edit-text { width: 100%; padding: 8px; font-family: inherit; font-size: 14px; resize: vertical; }
-        #edit-error { color: #d93025; margin: 8px 0 0; font-size: 13px; }
-        #account { display: flex; align-items: center; justify-content: space-between; gap: 8px;
-           padding: 4px 2px 8px; border-bottom: 1px solid #ddd; }
-        #account-name { font-weight: bold; min-width: 0; overflow: hidden;
-                        text-overflow: ellipsis; white-space: nowrap; }
-        #account form { margin: 0; }
-        #account button { padding: 4px 10px; font-size: 12px; border: 1px solid #ccc;
-                        border-radius: 6px; background: #fff; cursor: pointer; }
-        #options { padding: 4px 12px 0; font-size: 13px; }
-        #options label { cursor: pointer; }
-        #options .hint { color: #888; margin-left: 6px; }
-    </style>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#171717">
+    <title>Chat · Lumen</title>
+    <link rel="stylesheet" href="{% static 'chat/chat.css' %}">
 </head>
-<body>
-    <div id="sidebar">
-        <div id="account">
-            <span id="account-name" title="{{ user.username }}">{{ user.username }}</span>
-            <form method="post" action="{% url 'logout' %}">
-                {% csrf_token %}
-                <button type="submit">Log out</button>
-            </form>
+<body class="chat-page"
+      data-login-url="{% url 'login' %}"
+      data-messages-url-template="{% url 'chat_messages' 0 %}"
+      data-delete-url-template="{% url 'delete_chat' 0 %}"
+      data-regenerate-url-template="{% url 'regenerate_msg' 0 %}"
+      data-edit-url-template="{% url 'edit_msg' 0 %}">
+    <aside class="sidebar" id="sidebar" aria-label="Chat navigation">
+        <div class="sidebar-brand">
+            <a class="brand" href="{% url 'check' %}" aria-label="Lumen home">
+                <span class="brand-mark" aria-hidden="true">✦</span>
+                <span>Lumen</span>
+            </a>
+            <button class="sidebar-toggle" id="sidebar-toggle" type="button"
+                    aria-label="Collapse sidebar" aria-expanded="true">☰</button>
         </div>
-        <button id="new-chat" type="button">+ New chat</button>
-        <div id="history">
+
+        <button class="new-chat-button" id="new-chat" type="button">
+            <span aria-hidden="true">＋</span>
+            <span>New chat</span>
+            <span class="shortcut-hint">⌘ K</span>
+        </button>
+
+        <div class="history-heading">Your conversations</div>
+        <nav class="history-list" id="history" aria-label="Your conversations">
             {% for c in chats %}
                 <div class="history-row" data-chat-id="{{ c.pk }}">
-                    <button type="button" class="history-item" data-chat-id="{{ c.pk }}">{{ c.title }}</button>
-                    <button type="button" class="delete-btn" title="Delete chat" aria-label="Delete chat">🗑</button>
+                    <button class="history-item" type="button" data-chat-id="{{ c.pk }}" title="{{ c.title }}">
+                        <span class="history-icon" aria-hidden="true">◌</span>
+                        <span class="history-title">{{ c.title }}</span>
+                    </button>
+                    <button class="delete-btn" type="button" title="Delete chat" aria-label="Delete {{ c.title }}">
+                        <span aria-hidden="true">•••</span>
+                    </button>
                 </div>
+            {% empty %}
+                <p class="empty-history" id="empty-history">Your conversations will appear here.</p>
             {% endfor %}
-        </div>
-    </div>
+        </nav>
 
-    <div id="main">
-        <div id="messages"></div>
-
-        <div id="chips"></div>
-        <div id="options">
-            <label>
-                <input type="checkbox" id="search-checkbox" {% if not search_available %}disabled{% endif %}>
-                Search the web
-            </label>
-            {% if not search_available %}<span class="hint">(search is turned off)</span>{% endif %}
-        </div>
-        <input type="file" id="file-input" multiple hidden
-            accept=".pdf,.txt,.md,.csv,.xml,.docx,.xlsx,.pptx">
-
-        <form id="chat-form" action="{% url 'chat' %}" method="post">
-            {% csrf_token %}
-            <button type="button" id="attach-btn" title="Attach files">📎</button>
-            <input type="text" name="message" placeholder="enter your message here" autocomplete="off">
-            <button type="submit">send</button>
-        </form>
-    </div>
-
-    <!-- Delete confirmation popup -->
-    <dialog id="delete-dialog">
-        <h3>Delete this chat?</h3>
-        <p><span id="delete-title"></span><br>This will permanently delete the chat and all its messages.</p>
-        <form id="delete-form" method="post">
-            {% csrf_token %}
-            <div class="form-actions">
-                <button class="danger" type="submit">delete chat</button>
-                <a class="button secondary" id="delete-cancel" href="{% url 'check' %}">cancel</a>
+        <div class="sidebar-footer">
+            <div class="account-card">
+                <span class="avatar" aria-hidden="true">{{ user.username|first|upper }}</span>
+                <span class="account-name" title="{{ user.username }}">{{ user.username }}</span>
+                <form method="post" action="{% url 'logout' %}">
+                    {% csrf_token %}
+                    <button class="logout-button" type="submit" title="Log out" aria-label="Log out">↗</button>
+                </form>
             </div>
+        </div>
+    </aside>
+
+    <main class="workspace" id="main">
+        <header class="topbar">
+            <button class="mobile-menu-button" id="mobile-menu" type="button"
+                    aria-label="Open chat navigation" aria-expanded="false">☰</button>
+            <div class="topbar-title" id="topbar-title">New conversation</div>
+            <span class="model-badge"><span class="status-dot"></span> Gemini</span>
+        </header>
+
+        <section class="conversation" aria-label="Conversation">
+            <div class="welcome" id="welcome">
+                <div class="welcome-mark" aria-hidden="true">✦</div>
+                <h1>What can I help you with?</h1>
+                <p>Ask a question, explore an idea, or share a file to get started.</p>
+            </div>
+            <div class="messages" id="messages" aria-live="polite" aria-relevant="additions"></div>
+        </section>
+
+        <footer class="composer-area">
+            <div class="composer-shell">
+                <div class="attachment-chips" id="chips" aria-live="polite"></div>
+                <input type="file" id="file-input" multiple hidden
+                       accept=".pdf,.txt,.md,.csv,.xml,.docx,.xlsx,.pptx">
+                <form class="chat-form" id="chat-form" action="{% url 'chat' %}" method="post">
+                    {% csrf_token %}
+                    <button class="icon-button attach-button" id="attach-btn" type="button"
+                            title="Attach files" aria-label="Attach files">＋</button>
+                    <textarea name="message" id="message-input" rows="1" maxlength="20000"
+                              placeholder="Message Lumen…" autocomplete="off" aria-label="Your message"></textarea>
+                    <button class="send-button" type="submit" aria-label="Send message" title="Send message">↑</button>
+                </form>
+                <div class="composer-options">
+                    <label class="search-option" title="Allow Gemini to search the web">
+                        <input type="checkbox" id="search-checkbox" {% if not search_available %}disabled{% endif %}>
+                        <span class="search-glyph" aria-hidden="true">⌕</span>
+                        <span>Web search</span>
+                    </label>
+                    {% if not search_available %}<span class="search-hint">Unavailable</span>{% endif %}
+                    <span class="file-hint">Up to 5 files · 20 MB each</span>
+                </div>
+            </div>
+            <p class="composer-disclaimer">Lumen can make mistakes. Check important information.</p>
+        </footer>
+    </main>
+
+    <dialog class="app-dialog" id="delete-dialog">
+        <div class="dialog-icon danger-icon" aria-hidden="true">⌫</div>
+        <h2>Delete this chat?</h2>
+        <p><strong id="delete-title"></strong><br>This will permanently delete this conversation and its messages.</p>
+        <form class="dialog-actions" id="delete-form" method="post">
+            {% csrf_token %}
+            <button class="button button-quiet" id="delete-cancel" type="button">Cancel</button>
+            <button class="button button-danger" type="submit">Delete chat</button>
         </form>
     </dialog>
 
-    <dialog id="edit-dialog">
-        <h3>Edit message</h3>
+    <dialog class="app-dialog edit-dialog" id="edit-dialog">
+        <div class="dialog-icon" aria-hidden="true">✎</div>
+        <h2>Edit message</h2>
         <form id="edit-form">
+            <label class="visually-hidden" for="edit-text">Message text</label>
             <textarea id="edit-text" rows="5"></textarea>
-            <p id="edit-error" hidden></p>
-            <div class="form-actions">
-                <button type="button" id="edit-cancel">cancel</button>
-                <button type="submit" id="edit-save">save &amp; resend</button>
+            <p class="dialog-error" id="edit-error" hidden></p>
+            <div class="dialog-actions">
+                <button class="button button-quiet" id="edit-cancel" type="button">Cancel</button>
+                <button class="button button-primary" id="edit-save" type="submit">Save and resend</button>
             </div>
         </form>
     </dialog>
 
-    <script>
-        const loginUrl = "{% url 'login' %}";
-        const form = document.getElementById("chat-form");
-        const messages = document.getElementById("messages");
-        const historyList = document.getElementById("history");
-        const newChatBtn = document.getElementById("new-chat");
-
-        const fileInput = document.getElementById("file-input");
-        const attachBtn = document.getElementById("attach-btn");
-        const chips = document.getElementById("chips");
-        const MAX_FILES = 5;
-        let pendingFiles = [];   
-
-        const deleteDialog = document.getElementById("delete-dialog");
-        const deleteForm = document.getElementById("delete-form");
-        const deleteTitle = document.getElementById("delete-title");
-        const deleteCancel = document.getElementById("delete-cancel");
-
-        const editDialog = document.getElementById("edit-dialog");
-        const editForm = document.getElementById("edit-form");
-        const editText = document.getElementById("edit-text");
-        const editError = document.getElementById("edit-error");
-        const editCancel = document.getElementById("edit-cancel");
-        const editSave = document.getElementById("edit-save");
-        let editingId = null;
-
-        // Django fills in 0, we swap in the real id later.
-        const messagesUrlTemplate = "{% url 'chat_messages' 0 %}";
-        const messagesUrl = (id) => messagesUrlTemplate.replace("/0/", "/" + id + "/");
-        const deleteUrlTemplate = "{% url 'delete_chat' 0 %}";
-        const deleteUrl = (id) => deleteUrlTemplate.replace("/0/", "/" + id + "/");
-        const regenUrlTemplate = "{% url 'regenerate_msg' 0 %}";
-        const regenUrl = (id) => regenUrlTemplate.replace("/0/", "/" + id + "/");
-        const editUrlTemplate = "{% url 'edit_msg' 0 %}";
-        const editUrl = (id) => editUrlTemplate.replace("/0/", "/" + id + "/");
-        const csrfToken = () => form.querySelector("[name=csrfmiddlewaretoken]").value;
-        const searchBox = document.getElementById("search-checkbox");
-        function withSearch(data) {
-            if (searchBox.checked) data.append("search", "on");
-            return data;
-}
-
-        let chatId = null;   // null means "a brand new chat that isn't saved yet"
-        let busy = false;    // true while waiting for the AI reply
-
-        async function apiFetch(url, options) {
-            const response = await fetch(url, options);
-            if (response.status === 401){
-                window.location.href = loginUrl;
-                return new Promise(() => {});
-            } 
-            return response;
-        }
-
-       function addMessage(text, who, id, attachments) {
-            const div = document.createElement("div");
-            div.className = who;
-            if (id) div.dataset.messageId = id;
-
-            const span = document.createElement("span");
-            span.textContent = text;
-            div.appendChild(span);
-
-            if (attachments && attachments.length) {
-                const box = document.createElement("span");
-                box.className = "attachments";
-                attachments.forEach((a) => {
-                    if (a.mime_type.startsWith("image/")) {
-                        const img = document.createElement("img");
-                        img.src = a.url;
-                        img.alt = a.name;
-                        box.appendChild(img);
-                    } else {
-                        const link = document.createElement("a");
-                        link.href = a.url;
-                        link.target = "_blank";
-                        link.textContent = "📎 " + a.name;
-                        box.appendChild(link);
-                    }
-                });
-                div.appendChild(box);
-            }
-
-            if (who === "ai" && id) {
-                const btn = document.createElement("button");
-                btn.type = "button";
-                btn.className = "regen-btn";
-                btn.textContent = "↻ Regenerate";
-                div.appendChild(btn);
-            }
-
-            if (who === "user" && id) {
-                const editBtn = document.createElement("button");
-                editBtn.type = "button";
-                editBtn.className = "edit-btn";
-                editBtn.textContent = "✎ Edit";
-                div.appendChild(editBtn);
-            }
-
-            messages.appendChild(div);
-            div.scrollIntoView();
-        }
-
-        function setActive(id) {
-            document.querySelectorAll(".history-row").forEach((row) => {
-                row.classList.toggle("active", id !== null && Number(row.dataset.chatId) === Number(id));
-            });
-        }
-
-        // Add a new chat row (title + delete button) at the top of the sidebar
-        function addHistoryItem(id, title) {
-            const row = document.createElement("div");
-            row.className = "history-row";
-            row.dataset.chatId = id;
-
-            const titleBtn = document.createElement("button");
-            titleBtn.type = "button";
-            titleBtn.className = "history-item";
-            titleBtn.dataset.chatId = id;
-            titleBtn.textContent = title;
-
-            const delBtn = document.createElement("button");
-            delBtn.type = "button";
-            delBtn.className = "delete-btn";
-            delBtn.title = "Delete chat";
-            delBtn.textContent = "🗑";
-
-            row.append(titleBtn, delBtn);
-            historyList.prepend(row);
-        }
-
-        // Load an old chat's messages from the server and show them
-        async function loadChat(id) {
-            try {
-                const response = await apiFetch(messagesUrl(id));
-                if (!response.ok) {
-                    addMessage("Could not load this chat (" + response.status + ").", "error");
-                    return;
-                }
-                const json = await response.json();
-                chatId = id;
-                messages.innerHTML = "";
-                json.messages.forEach((m) => {
-                    addMessage(m.content, m.role === "user" ? "user" : "ai", m.id, m.attachments);
-                });
-                setActive(id);
-            } catch (err) {
-                console.error(err);
-                addMessage("Could not reach the server.", "error");
-            }
-        }
-
-        // Open the delete popup for one chat
-        function openDeleteDialog(id, title) {
-            deleteForm.action = deleteUrl(id);   // the form posts to this chat's delete URL
-            deleteTitle.textContent = title;
-            deleteDialog.showModal();
-        }
-
-        // One listener handles every button in the sidebar
-        historyList.addEventListener("click", (event) => {
-            if (busy) return;
-
-            const delBtn = event.target.closest(".delete-btn");
-            if (delBtn) {
-                const row = delBtn.closest(".history-row");
-                const title = row.querySelector(".history-item").textContent;
-                openDeleteDialog(row.dataset.chatId, title);
-                return;
-            }
-
-            const btn = event.target.closest(".history-item");
-            if (btn) loadChat(Number(btn.dataset.chatId));
-        });
-
-        // Cancel link: close the popup instead of reloading the page
-        deleteCancel.addEventListener("click", (event) => {
-            event.preventDefault();
-            deleteDialog.close();
-        });
-
-        // Clicking the dark area outside the popup also closes it
-        deleteDialog.addEventListener("click", (event) => {
-            if (event.target === deleteDialog) deleteDialog.close();
-        });
-
-        // "New chat" button
-        newChatBtn.addEventListener("click", () => {
-            if (busy) return;
-            chatId = null;
-            messages.innerHTML = "";
-            setActive(null);
-        });
-
-        messages.addEventListener("click", async (event) => {
-            const btn = event.target.closest(".regen-btn");
-            if (!btn || busy || !chatId) return;
-
-            const msgId = btn.closest("div").dataset.messageId;
-            busy = true;
-            btn.disabled = true;
-            btn.textContent = "Regenerating...";
-
-            try {
-                const response = await apiFetch(regenUrl(msgId), {
-                    method: "POST",
-                    headers: { "X-CSRFToken": csrfToken() },
-                });
-
-                if (!response.ok) {
-                    console.error("Server error:", response.status);
-                    btn.disabled = false;
-                    btn.textContent = "↻ Regenerate";
-                    addMessage("Regenerate failed (" + response.status + "). Check the Django terminal.", "error");
-                    return;
-                }
-
-                await loadChat(chatId);   // rebuild the screen from the database
-            } catch (err) {
-                console.error(err);
-                btn.disabled = false;
-                btn.textContent = "↻ Regenerate";
-                addMessage("Could not reach the server.", "error");
-            } finally {
-                busy = false;
-            }
-        });
-
-        messages.addEventListener("click", (event) => {
-            const btn = event.target.closest(".edit-btn");
-            if (!btn || busy || !chatId) return;
-
-            const bubble = btn.closest("div");
-            editingId = bubble.dataset.messageId;
-            editText.value = bubble.querySelector("span").textContent;
-            editError.hidden = true;
-            editDialog.showModal();
-            editText.focus();
-        });
-
-        editCancel.addEventListener("click", () => editDialog.close());
-
-        // Submitting the dialog does the actual request
-        editForm.addEventListener("submit", async (event) => {
-            event.preventDefault();
-            if (busy) return;
-
-            const newText = editText.value.trim();
-            if (!newText) {
-                editError.textContent = "Message cannot be empty.";
-                editError.hidden = false;
-                return;
-            }
-
-            busy = true;
-            editSave.disabled = true;
-            editSave.textContent = "Saving...";
-            editError.hidden = true;
-
-            const data = new FormData();
-            data.append("message", newText);
-
-            try {
-                const response = await apiFetch(editUrl(editingId), {
-                    method: "POST",
-                    headers: { "X-CSRFToken": csrfToken() },
-                    body: data,
-                });
-
-                if (!response.ok) {
-                    let msg = "Edit failed (" + response.status + ").";
-                    try {
-                        const err = await response.json();
-                        if (err.error) msg = err.error;
-                    } catch (e) {}
-                    editError.textContent = msg;   // dialog stays open so the text isn't lost
-                    editError.hidden = false;
-                    return;
-                }
-
-                editDialog.close();
-                await loadChat(chatId);
-            } catch (err) {
-                console.error(err);
-                editError.textContent = "Could not reach the server.";
-                editError.hidden = false;
-            } finally {
-                busy = false;
-                editSave.disabled = false;
-                editSave.textContent = "save & resend";
-            }
-        });
-
-        // Sending a message
-        form.addEventListener("submit", async (event) => {
-            event.preventDefault();
-            if (busy) return;
-
-            const data = new FormData(form);
-            const userText = data.get("message").trim();
-            if (!userText && pendingFiles.length === 0) return;   // allow files with no text
-            if (chatId) data.append("chat_id", chatId);
-            pendingFiles.forEach((f) => data.append("files", f));
-
-            const label = userText || ("📎 " + pendingFiles.map((f) => f.name).join(", "));
-            addMessage(label, "user");
-            form.reset();
-            busy = true;
-
-            try {
-                const response = await apiFetch(form.action, { method: "POST", body: data });
-
-                if (!response.ok) {
-                    let msg = "Server error (" + response.status + "). Check the Django terminal.";
-                    try {
-                        const err = await response.json();
-                        if (err.error) msg = err.error;   // show your backend's message
-                    } catch (e) {}
-                    addMessage(msg, "error");
-                    return;   // files stay selected so you can retry
-                }
-
-                const json = await response.json();
-                pendingFiles = [];
-                renderChips();
-
-                if (!chatId) {
-                    addHistoryItem(json.chat_id, json.title);
-                }
-                chatId = json.chat_id;
-                await loadChat(chatId);
-            } catch (err) {
-                console.error(err);
-                addMessage("Could not reach the server.", "error");
-            } finally {
-                busy = false;
-            }
-        });
-
-        function renderChips() {
-            chips.innerHTML = "";
-            pendingFiles.forEach((f, i) => {
-                const chip = document.createElement("span");
-                chip.className = "chip";
-                chip.textContent = f.name + " ";
-
-                const x = document.createElement("button");
-                x.type = "button";
-                x.textContent = "✕";
-                x.dataset.index = i;
-
-                chip.appendChild(x);
-                chips.appendChild(chip);
-            });
-        }
-
-        attachBtn.addEventListener("click", () => fileInput.click());
-
-        fileInput.addEventListener("change", () => {
-            pendingFiles = pendingFiles.concat(Array.from(fileInput.files)).slice(0, MAX_FILES);
-            fileInput.value = "";   // lets you pick the same file again later
-            renderChips();
-        });
-
-        chips.addEventListener("click", (event) => {
-            const x = event.target.closest("button");
-            if (!x) return;
-            pendingFiles.splice(Number(x.dataset.index), 1);
-            renderChips();
-        });
-    </script>
+    <script src="{% static 'chat/chat.js' %}" defer></script>
 </body>
 </html>

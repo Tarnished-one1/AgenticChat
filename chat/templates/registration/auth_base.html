@@ -1,45 +1,44 @@
-<!DOCTYPE html>
+{% load static %}
+<!doctype html>
 <html lang="en">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>{% block title %}Account{% endblock %}</title>
-    <style>
-        * { box-sizing: border-box; }
-        body { margin: 0; min-height: 100vh; padding: 16px; display: flex;
-               align-items: center; justify-content: center;
-               font-family: sans-serif; background: #f3f3f3; }
-
-        .auth-card { width: 100%; max-width: 380px; background: #fff;
-                     border: 1px solid #ddd; border-radius: 10px; padding: 28px; }
-        .auth-card h1 { margin: 0 0 4px; font-size: 22px; }
-        .subtitle { margin: 0 0 20px; color: #555; font-size: 14px; }
-
-        .auth-card form p { margin: 0 0 14px; }
-        .auth-card label { display: block; margin-bottom: 4px; font-size: 14px; }
-        .auth-card input:not([type=hidden]):not([type=checkbox]) {
-            width: 100%; padding: 10px; border: 1px solid #ccc;
-            border-radius: 6px; font-size: 14px; }
-
-        .helptext { display: block; margin-top: 4px; color: #666; font-size: 12px; }
-        .helptext ul { margin: 4px 0 0; padding-left: 18px; }
-        .errorlist { margin: 0 0 6px; padding: 0; list-style: none;
-                     color: #d93025; font-size: 13px; }
-
-        .auth-card button[type=submit] { width: 100%; padding: 10px; border: none;
-            border-radius: 6px; background: #2f5bd3; color: #fff;
-            font-size: 14px; cursor: pointer; }
-        .auth-card input:focus-visible,
-        .auth-card button:focus-visible,
-        .auth-card a:focus-visible { outline: 2px solid #2f5bd3; outline-offset: 2px; }
-
-        .auth-note { margin: 16px 0 0; font-size: 14px; text-align: center; }
-        #id_password1_helptext { display: none; }
-    </style>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#171717">
+    <title>{% block title %}Account · Lumen{% endblock %}</title>
+    <link rel="stylesheet" href="{% static 'chat/auth.css' %}">
 </head>
-<body>
-    <main class="auth-card">
-        {% block content %}{% endblock %}
+<body class="auth-page">
+    <main class="auth-layout">
+        <section class="auth-story" aria-label="About Lumen">
+            <a class="auth-brand" href="{% url 'login' %}">
+                <span class="brand-mark" aria-hidden="true">✦</span>
+                <span>Lumen</span>
+            </a>
+            <div class="story-content">
+                <span class="story-eyebrow">A clearer way to think</span>
+                <h1>Make room for<br>your next idea.</h1>
+                <p>Explore questions, work through details, and keep your conversations close at hand.</p>
+            </div>
+            <div class="story-footer">
+                <span class="story-orbit orbit-one"></span>
+                <span class="story-orbit orbit-two"></span>
+                <span class="story-orbit orbit-three"></span>
+                <span class="story-glow"></span>
+                <span class="story-caption">Curiosity, with a little more clarity.</span>
+            </div>
+        </section>
+
+        <section class="auth-panel">
+            <div class="auth-mobile-brand">
+                <span class="brand-mark" aria-hidden="true">✦</span>
+                <span>Lumen</span>
+            </div>
+            <div class="auth-card">
+                {% block content %}{% endblock %}
+            </div>
+            <p class="auth-legal">By continuing, you agree to use Lumen thoughtfully.</p>
+        </section>
     </main>
 </body>
 </html>
